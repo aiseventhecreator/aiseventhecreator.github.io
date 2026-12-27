@@ -12,7 +12,7 @@ A public portfolio of real problems I'm exploring through technology, with evide
 | Concierge One | Fragmented intake and estimating workflows | Private prototype; public-safe case study |
 | EX1 Revenue Intelligence Lab | Prospecting without evidence and prioritization | [Live fictional-data demo](https://aiseventhecreator.github.io/ex1-revenue-intelligence-lab/) · [Source](https://github.com/aiseventhecreator/ex1-revenue-intelligence-lab); 14 passing engine tests |
 | EX1 Command Center | Fragmented tasks, approvals and progress records | [Live demo](https://aiseventhecreator.github.io/ex1-command-center-demo/) · [Source](https://github.com/aiseventhecreator/ex1-command-center-demo); nine fictional missions, 29 passing engine tests |
-| EX1 AIR Bridge | Work interrupted by device or resource limitations | [Public recovery simulation source](https://github.com/aiseventhecreator/ex1-air-recovery-demo); 21 passing engine tests, fictional device failover and journal validation |
+| EX1 AIR Bridge | Work interrupted by device or resource limitations | [Live demo](https://aiseventhecreator.github.io/ex1-air-recovery-demo/) · [Public recovery simulation source](https://github.com/aiseventhecreator/ex1-air-recovery-demo); 21 passing engine tests, fictional device failover and journal validation |
 | ConsciousBot | AI code proposals need review and validation | Private coding prototype; public-safe case study |
 
 ## Try this repository
