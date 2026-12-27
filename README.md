@@ -2,14 +2,14 @@
 
 A public portfolio of real problems I'm exploring through technology, with evidence, limitations and practical next steps. My background is in technology sales, customer experience and business development. I use AI-assisted development to turn problem definitions into reviewable prototypes.
 
-**[Portfolio website](https://aiseventhecreator.github.io/)** · **[Six case studies](https://aiseventhecreator.github.io/showcase.html)** · **[Try the AI Verification Lab](https://aiseventhecreator.github.io/lab.html)** · **[LinkedIn](https://www.linkedin.com/in/ryan-cole-b6b560177/)**
+**[Start here: portfolio walkthrough](https://aiseventhecreator.github.io/walkthrough.html)** · **[Portfolio website](https://aiseventhecreator.github.io/)** · **[Six case studies](https://aiseventhecreator.github.io/showcase.html)** · **[Try the AI Verification Lab](https://aiseventhecreator.github.io/lab.html)** · **[LinkedIn](https://www.linkedin.com/in/ryan-cole-b6b560177/)**
 
 ## Problems I work on
 
 | Project | Problem | Portfolio status |
 |---|---|---|
 | Project HERO | AI access is not the same as AI fluency | Early-stage initiative; working original practice lab in this repository |
-| Concierge One | Fragmented intake and estimating workflows | Private prototype; public-safe case study |
+| Concierge One | Fragmented intake and estimating workflows | [Live fictional-data demo](https://aiseventhecreator.github.io/concierge-one-demo/) · [Source](https://github.com/aiseventhecreator/concierge-one-demo); 14 passing engine tests |
 | EX1 Revenue Intelligence Lab | Prospecting without evidence and prioritization | [Live fictional-data demo](https://aiseventhecreator.github.io/ex1-revenue-intelligence-lab/) · [Source](https://github.com/aiseventhecreator/ex1-revenue-intelligence-lab); 14 passing engine tests |
 | EX1 Command Center | Fragmented tasks, approvals and progress records | [Live demo](https://aiseventhecreator.github.io/ex1-command-center-demo/) · [Source](https://github.com/aiseventhecreator/ex1-command-center-demo); nine fictional missions, 29 passing engine tests |
 | EX1 AIR Bridge | Work interrupted by device or resource limitations | [Live demo](https://aiseventhecreator.github.io/ex1-air-recovery-demo/) · [Public recovery simulation source](https://github.com/aiseventhecreator/ex1-air-recovery-demo); 21 passing engine tests, fictional device failover and journal validation |
