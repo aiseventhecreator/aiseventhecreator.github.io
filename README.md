@@ -59,3 +59,7 @@ This repository is an intentionally public, data-free showcase. It excludes priv
 I'm interested in technology sales, applied AI, community technology, product development and learning through hands-on work. I'm open to employment, apprenticeships, cohorts, fellowships, mentorship and collaborative technology projects.
 
 This portfolio and its learning demo were developed with AI assistance; the project descriptions are deliberately qualified, and the tests provide a reproducible starting point for review.
+
+## Walkthrough regression checks
+
+Run `node --test tests/walkthrough.test.cjs` from this repository to verify local navigation targets, all six demo/source/test references, reviewer paths, evidence boundaries and homepage visibility. On December 27, 2026, all six demo suites were rerun using the public main-branch source: 69 HERO simulated-DOM logic checks and 104 engine tests across the five standalone demos passed. These are distinct checks, not independent audits. A local multi-viewport Chrome run could not start because the browser executable was unavailable; mobile and cross-browser validation remains outstanding.
