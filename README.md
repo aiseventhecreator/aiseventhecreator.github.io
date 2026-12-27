@@ -40,7 +40,7 @@ python -m playwright install chromium
 python tests/smoke.py
 ```
 
-Set `CHROMIUM_PATH` to use an existing Chromium binary. Browser testing has not yet been completed in the current development environment; no cross-browser certification is claimed.
+Set `CHROMIUM_PATH` to use an existing Chromium binary. A live Chrome session on the deployed GitHub Pages site verified navigation, incorrect feedback, all ten correct answers, a 10/10 score, persistence after reload and replay reset. The automated multi-viewport browser smoke-test suite has not yet run successfully in the local development environment; no mobile or cross-browser certification is claimed.
 
 ## What is and isn't public
 
