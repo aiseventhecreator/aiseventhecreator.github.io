@@ -10,7 +10,7 @@ A public portfolio of real problems I'm exploring through technology, with evide
 |---|---|---|
 | Project HERO | AI access is not the same as AI fluency | Early-stage initiative; working original practice lab in this repository |
 | Concierge One | Fragmented intake and estimating workflows | Private prototype; public-safe case study |
-| Growth Partner AI | Prospecting without evidence and prioritization | Review prototype; public-safe case study |
+| EX1 Revenue Intelligence Lab | Prospecting without evidence and prioritization | [Public fictional-data prototype](https://github.com/aiseventhecreator/ex1-revenue-intelligence-lab); 14 passing engine tests |
 | EX1 Command Center | Fragmented tasks, approvals and progress records | Experimental local software; public-safe case study |
 | EX1 AIR Bridge | Work interrupted by device or resource limitations | Private engineering experiment; public-safe case study |
 | ConsciousBot | AI code proposals need review and validation | Private coding prototype; public-safe case study |
