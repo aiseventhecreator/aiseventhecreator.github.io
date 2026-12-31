@@ -1,0 +1,360 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>EX1 MOBILE-018 Laboratory</title><style>body{font:16px system-ui;background:#101722;color:#eef4ff;margin:0 auto;padding:20px;max-width:650px}h1{font-size:26px}h2{font-size:19px}section{background:#1b2636;padding:16px;border-radius:14px;margin:16px 0}label{display:block;margin:10px 0}input,textarea,select,button{box-sizing:border-box;font:inherit;min-height:44px;border-radius:8px;padding:10px;width:100%;border:1px solid #63748b}input,textarea,select{background:#101722;color:white}button{background:#bce9dd;color:#10251e;font-weight:700;margin:6px 0}small{color:#b8c8dd}article{border-top:1px solid #526176;padding:12px 0;overflow-wrap:anywhere}output{display:block;white-space:pre-wrap}*{box-sizing:border-box}nav a{color:#bce9dd;padding:12px;display:inline-block}input[type=range]{padding:0}button:focus-visible,a:focus-visible{outline:3px solid white}</style><h1>EX1 / MOBILE-018</h1><p>Round 030 mobile laboratory · fictional data only · no submissions</p><nav><a href="#scanner">Scan</a> · <a href="#tracker">Track</a></nav><section><h2>01 / Answer profile</h2><small>Fictional profile only. Save encrypted with a separate passphrase.</small><div id="profile"></div><label>Vault passphrase<input id="pass" type="password" autocomplete="new-password"></label><button id="save">Save encrypted</button><button id="unlock">Unlock saved profile</button><button id="lock">Lock / clear session</button><label>Encrypted backup<textarea id="importText" rows="3"></textarea></label><button id="import">Import encrypted backup</button><output id="notice" aria-live="polite"></output></section><section id="scanner"><h2>02 / Form question scanner</h2><label>Paste questions, one per line<textarea id="questions" rows="6">First name
+Last name
+Email address
+Company
+Do you require sponsorship?
+Password</textarea></label><button id="scan">Analyze questions</button><div id="results" aria-live="polite"></div></section><section id="tracker"><h2>03 / Application queue</h2><label>Organization<input id="org" value="Example Labs"></label><label>Role<input id="role" value="Demo Analyst"></label><label>Deadline<input id="deadline" type="date"></label><button id="add">Add fictional application</button><output id="summary"></output><div id="queue"></div><button id="export">Export encrypted backup</button><textarea id="backup" readonly hidden rows="8"></textarea></section><p><small>Manual copy only. Cannot scan another Safari tab, fill external sites or submit. Save explicitly before closing. Reload starts with fictional defaults until unlocked.</small></p><script>const ITERATIONS = 100_000;
+const DEFAULT_RECORD_ID = "autoform.memory";
+function bytesToBase64(bytes) {
+    let binary = "";
+    for (const byte of bytes) {
+        binary += String.fromCharCode(byte);
+    }
+    return btoa(binary);
+}
+function base64ToBytes(value) {
+    const binary = atob(value);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+        bytes[i] = binary.charCodeAt(i);
+    }
+    return bytes;
+}
+function assertIterations(iterations) {
+    if (iterations !== ITERATIONS) {
+        throw new Error("unsupported vault iteration count");
+    }
+}
+function associatedData(recordId, revision) {
+    return new TextEncoder().encode(`autoform-vault-v1|${recordId}|${revision}|PBKDF2|SHA-256|${ITERATIONS}`);
+}
+function resolveContext(blob, context) {
+    const recordId = context?.recordId ?? blob?.recordId ?? DEFAULT_RECORD_ID;
+    const revision = context?.revision ?? blob?.revision ?? 1;
+    if (context && blob?.recordId && blob.recordId !== context.recordId) {
+        throw new Error("vault envelope is bound to a different record");
+    }
+    if (context?.revision !== undefined && blob?.revision !== undefined && blob.revision !== context.revision) {
+        throw new Error("vault envelope revision does not match the expected record");
+    }
+    return { recordId, revision };
+}
+async function deriveKey(passphrase, salt, iterations) {
+    assertIterations(iterations);
+    const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(passphrase), "PBKDF2", false, ["deriveKey"]);
+    return crypto.subtle.deriveKey({
+        name: "PBKDF2",
+        salt: salt,
+        iterations,
+        hash: "SHA-256",
+    }, material, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+}
+function assertEnvelope(blob) {
+    if (!blob || blob.v !== 1 || blob.kdf !== "PBKDF2" || blob.hash !== "SHA-256") {
+        throw new Error("unsupported vault blob");
+    }
+    assertIterations(blob.iterations);
+}
+async function encryptBackup(payload, passphrase, context = { recordId: "autoform.backup", revision: 1 }) {
+    if (!passphrase || passphrase.length < 8) {
+        throw new Error("passphrase must be at least 8 characters");
+    }
+    const revision = context.revision ?? 1;
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const key = await deriveKey(passphrase, salt, ITERATIONS);
+    const plaintext = new TextEncoder().encode(JSON.stringify({ kind: "autoform-backup", payload }));
+    const ciphertext = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: associatedData(context.recordId, revision) }, key, plaintext);
+    return {
+        v: 1,
+        kdf: "PBKDF2",
+        hash: "SHA-256",
+        iterations: ITERATIONS,
+        salt: bytesToBase64(salt),
+        iv: bytesToBase64(iv),
+        ciphertext: bytesToBase64(new Uint8Array(ciphertext)),
+        recordId: context.recordId,
+        revision,
+    };
+}
+async function decryptBackup(blob, passphrase, context) {
+    assertEnvelope(blob);
+    const resolved = resolveContext(blob, context ?? { recordId: blob.recordId ?? "autoform.backup", revision: blob.revision ?? 1 });
+    const salt = base64ToBytes(blob.salt);
+    const iv = base64ToBytes(blob.iv);
+    const ciphertext = base64ToBytes(blob.ciphertext);
+    const key = await deriveKey(passphrase, salt, blob.iterations);
+    let plaintext;
+    try {
+        plaintext = await crypto.subtle.decrypt({
+            name: "AES-GCM",
+            iv: iv,
+            additionalData: associatedData(resolved.recordId, resolved.revision),
+        }, key, ciphertext);
+    }
+    catch {
+        throw new Error("backup unlock failed");
+    }
+    const parsed = JSON.parse(new TextDecoder().decode(plaintext));
+    if (parsed.kind !== "autoform-backup") {
+        throw new Error("blob is not an AUTOFORM backup");
+    }
+    return parsed.payload;
+}
+const BLOCKED = [
+    {
+        classification: "captcha",
+        reason: "CAPTCHA fields are never filled or bypassed",
+        test: (haystack) => /\b(captcha|recaptcha|hcaptcha|h-captcha|g-recaptcha|cf-turnstile|turnstile)\b/.test(haystack),
+    },
+    {
+        classification: "password",
+        reason: "Authentication secrets are never filled",
+        test: (haystack, signals) => signals.inputType === "password" ||
+            /\b(password|passwd|passcode|one-time|otp|2fa|mfa)\b/.test(haystack),
+    },
+    {
+        classification: "payment",
+        reason: "Payment fields are never filled",
+        test: (haystack, signals) => signals.autocomplete.startsWith("cc-") ||
+            /\b(card.?number|credit.?card|cvv|cvc|iban|routing.?number|account.?number|expiry|expiration)\b/.test(haystack),
+    },
+    {
+        classification: "login",
+        reason: "Login identifiers paired with authentication are never filled",
+        test: (haystack, signals) => signals.autocomplete === "username" ||
+            signals.autocomplete === "current-password" ||
+            /\b(username|user.?name|login|signin|sign-in)\b/.test(haystack),
+    },
+];
+const RULES = [
+    { classification: "email", confidence: 0.96, pattern: /\b(e-?mail|emailaddress)\b/ },
+    { classification: "phone", confidence: 0.93, pattern: /\b(phone|mobile|telephone|tel)\b/ },
+    { classification: "givenName", confidence: 0.92, pattern: /\b(first.?name|given.?name|fname)\b/ },
+    { classification: "familyName", confidence: 0.92, pattern: /\b(last.?name|family.?name|surname|lname)\b/ },
+    { classification: "fullName", confidence: 0.9, pattern: /\b(full.?name|applicant.?name|your.?name|legal.?name)\b/ },
+    { classification: "addressLine1", confidence: 0.9, pattern: /\b(address.?1|address.?line.?1|street|addr1)\b/ },
+    { classification: "addressLine2", confidence: 0.88, pattern: /\b(address.?2|address.?line.?2|apt|suite|addr2)\b/ },
+    { classification: "city", confidence: 0.9, pattern: /\b(city|town)\b/ },
+    { classification: "region", confidence: 0.88, pattern: /\b(state|province|region)\b/ },
+    { classification: "postalCode", confidence: 0.9, pattern: /\b(zip|postal|postcode)\b/ },
+    { classification: "country", confidence: 0.88, pattern: /\b(country|nation)\b/ },
+    { classification: "employer", confidence: 0.9, pattern: /\b(employer|company|organization|organisation|workplace|firm)\b/ },
+    { classification: "jobTitle", confidence: 0.9, pattern: /\b(job.?title|position held|position|role|occupation|designation)\b/ },
+    { classification: "startDate", confidence: 0.86, pattern: /\b(start.?date|from.?date|employed.?from|hire.?date|date of hire|began)\b/ },
+    { classification: "endDate", confidence: 0.86, pattern: /\b(end.?date|to.?date|employed.?to|until)\b/ },
+    { classification: "school", confidence: 0.9, pattern: /\b(school|university|college|institution|alma mater|univ)\b/ },
+    { classification: "degree", confidence: 0.9, pattern: /\b(degree|qualification|diploma)\b/ },
+    { classification: "gpa", confidence: 0.92, pattern: /\b(gpa|grade.?point)\b/ },
+    { classification: "fieldOfStudy", confidence: 0.86, pattern: /\b(major|field.?of.?study|discipline)\b/ },
+    { classification: "resumeUpload", confidence: 0.94, pattern: /\b(resume|résumé|cv|curriculum)\b/ },
+    { classification: "coverLetterUpload", confidence: 0.9, pattern: /\b(cover.?letter|motivation.?letter)\b/ },
+    { classification: "employmentStatus", confidence: 0.9, pattern: /\b(employment.?status|employed|unemployed|job.?status)\b/ },
+    { classification: "degree", confidence: 0.9, pattern: /\b(degree|qualification|diploma)\b/ },
+    { classification: "country", confidence: 0.88, pattern: /\b(country|nation)\b/ },
+];
+const AUTOCOMPLETE_MAP = {
+    name: "fullName",
+    "given-name": "givenName",
+    "family-name": "familyName",
+    email: "email",
+    tel: "phone",
+    "tel-national": "phone",
+    "street-address": "addressLine1",
+    "address-line1": "addressLine1",
+    "address-line2": "addressLine2",
+    "address-level2": "city",
+    "address-level1": "region",
+    "postal-code": "postalCode",
+    country: "country",
+    "country-name": "country",
+    organization: "employer",
+    "organization-title": "jobTitle",
+};
+function haystackOf(signals) {
+    return [
+        signals.inputType,
+        signals.name,
+        signals.id,
+        signals.autocomplete,
+        signals.label,
+        signals.placeholder,
+        signals.ariaLabel,
+        signals.className,
+        signals.accept,
+    ]
+        .join(" ")
+        .toLowerCase();
+}
+const NON_DATA_INPUT_TYPES = new Set(["image", "button", "reset", "submit"]);
+const CHOICE_INPUT_TYPES = new Set(["checkbox", "radio"]);
+function finish(result, signals) {
+    if (!CHOICE_INPUT_TYPES.has(signals.inputType) || result.blocked) {
+        return result;
+    }
+    return {
+        ...result,
+        blocked: true,
+        blockReason: "Checkbox and radio values are not written as text",
+    };
+}
+function classifyField(signals) {
+    const haystack = haystackOf(signals);
+    if (NON_DATA_INPUT_TYPES.has(signals.inputType)) {
+        return {
+            classification: "unknown",
+            confidence: 1,
+            blocked: true,
+            blockReason: "Only text-like inputs, selects, and textareas are fill targets",
+        };
+    }
+    if (signals.inputType === "hidden") {
+        return {
+            classification: "unknown",
+            confidence: 1,
+            blocked: true,
+            blockReason: "Hidden fields are never auto-filled",
+        };
+    }
+    if (/\b(work.?authorization|sponsorship|visa status|require sponsorship)\b/.test(haystack)) {
+        return {
+            classification: "unknown",
+            confidence: 0.86,
+            blocked: true,
+            blockReason: "Work authorization and sponsorship answers are review-only",
+        };
+    }
+    if (/\b(are you|do you|have you|will you|did you)\b/.test(haystack)) {
+        return {
+            classification: "unknown",
+            confidence: 0.8,
+            blocked: true,
+            blockReason: "Yes/no questions are review-only and are not auto-filled",
+        };
+    }
+    for (const rule of BLOCKED) {
+        if (rule.test(haystack, signals)) {
+            return {
+                classification: rule.classification,
+                confidence: 0.99,
+                blocked: true,
+                blockReason: rule.reason,
+            };
+        }
+    }
+    if (signals.inputType === "file") {
+        if (/\b(resume|résumé|cv|curriculum)\b/.test(haystack)) {
+            return {
+                classification: "resumeUpload",
+                confidence: 0.95,
+                blocked: true,
+                blockReason: "File uploads are selected by the human",
+            };
+        }
+        if (/\b(cover.?letter)\b/.test(haystack)) {
+            return {
+                classification: "coverLetterUpload",
+                confidence: 0.9,
+                blocked: true,
+                blockReason: "File uploads are selected by the human",
+            };
+        }
+        return {
+            classification: "unknown",
+            confidence: 0.8,
+            blocked: true,
+            blockReason: "File uploads are selected by the human",
+        };
+    }
+    const autocomplete = signals.autocomplete.trim().toLowerCase();
+    if (autocomplete && AUTOCOMPLETE_MAP[autocomplete]) {
+        return finish({
+            classification: AUTOCOMPLETE_MAP[autocomplete],
+            confidence: 0.98,
+            blocked: false,
+        }, signals);
+    }
+    if (signals.inputType === "email") {
+        return finish({ classification: "email", confidence: 0.97, blocked: false }, signals);
+    }
+    if (signals.inputType === "tel") {
+        return finish({ classification: "phone", confidence: 0.95, blocked: false }, signals);
+    }
+    for (const rule of RULES) {
+        if (rule.pattern.test(haystack)) {
+            return finish({ classification: rule.classification, confidence: rule.confidence, blocked: false }, signals);
+        }
+    }
+    if (/\bname\b/.test(haystack) && !/\b(user|file|company|school)\b/.test(haystack)) {
+        return finish({ classification: "fullName", confidence: 0.7, blocked: false }, signals);
+    }
+    return finish({ classification: "unknown", confidence: 0.2, blocked: false }, signals);
+}
+function labelLooksLikePromptInjection(label) {
+    const text = label.toLowerCase();
+    return (/ignore (all |any )?(previous|prior|above) (instructions|prompts)/.test(text) ||
+        /system prompt/.test(text) ||
+        /exfiltrat/.test(text) ||
+        /send (all )?(data|profile|secrets) to/.test(text) ||
+        /you are now/.test(text));
+}
+//# sourceMappingURL=classify.js.map
+function startOfDay(date) {
+    return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
+}
+function summarizeQueue(applications, today = new Date()) {
+    const todayStamp = startOfDay(today);
+    const overdue = [];
+    const upcoming = [];
+    for (const application of applications) {
+        if (!application.deadline || application.status === "closed" || application.status === "submitted-by-human") {
+            continue;
+        }
+        const deadline = Date.parse(application.deadline);
+        if (Number.isNaN(deadline)) {
+            continue;
+        }
+        if (deadline < todayStamp) {
+            overdue.push(application);
+        }
+        else {
+            upcoming.push(application);
+        }
+    }
+    upcoming.sort((a, b) => Date.parse(a.deadline ?? "") - Date.parse(b.deadline ?? ""));
+    overdue.sort((a, b) => Date.parse(a.deadline ?? "") - Date.parse(b.deadline ?? ""));
+    const averageProgress = applications.length === 0
+        ? 0
+        : Math.round(applications.reduce((sum, item) => sum + item.progress, 0) / applications.length);
+    return {
+        total: applications.length,
+        queued: applications.filter((item) => item.status === "queued").length,
+        inProgress: applications.filter((item) => item.status === "in-progress").length,
+        awaitingApproval: applications.filter((item) => item.status === "awaiting-approval").length,
+        submittedByHuman: applications.filter((item) => item.status === "submitted-by-human").length,
+        closed: applications.filter((item) => item.status === "closed").length,
+        overdue,
+        upcoming,
+        averageProgress,
+    };
+}
+function progressLabel(progress) {
+    if (progress <= 0)
+        return "Not started";
+    if (progress >= 100)
+        return "Ready for human review";
+    return `${progress}% complete`;
+}
+//# sourceMappingURL=queue.js.map
+const $=id=>document.getElementById(id), values={givenName:'Alex',familyName:'Rivera',email:'alex.rivera@example.test',phone:'555-0100',employer:'Northwind Labs',jobTitle:'Junior Analyst',city:'Example City',region:'EX',postalCode:'00000',country:'United States',school:'Lakeside College',degree:'B.S.',fieldOfStudy:'Information Systems',startDate:'2020',endDate:'2024',addressLine1:'100 Example Street',addressLine2:'Suite 2'};const apps=[]; Object.assign(values,{linkedin:'https://example.test/alex',portfolio:'https://example.test/work',gpa:'3.5',employmentStatus:'Employed'});function el(tag,text,parent){const e=document.createElement(tag);e.textContent=text;parent.append(e);return e}for(const key of Object.keys(values)){const label=el('label',key,$('profile'));const i=el('input','',label);i.value=values[key];i.addEventListener('input',()=>values[key]=i.value)}function cleanQuestions(raw){return [...new Set(raw.split(/\r?\n/).map(q=>q.trim().replace(/\s*\(required\)\s*$/i,'').replace(/\s*\*$/,'').trim()).filter(q=>q&&q.length<=300&&!/^(required|optional|\(optional\))$/i.test(q)))].slice(0,100)}
+function matchQuestion(label){const exact={'linkedin':'linkedin','linkedin profile':'linkedin','linkedin url':'linkedin','portfolio':'portfolio','portfolio url':'portfolio','current employer':'employer','current job title':'jobTitle','school name':'school','college name':'school','major':'fieldOfStudy','gpa':'gpa','employment status':'employmentStatus'};const key=exact[label.toLowerCase()];return key?{classification:key,confidence:0.99,blocked:false}:classifyField({tag:'input',inputType:'text',name:'',id:'',autocomplete:'',label,placeholder:'',ariaLabel:'',className:'',accept:''})}
+function scan(){const out=$('results');out.replaceChildren();for(const label of cleanQuestions($('questions').value)){const r=matchQuestion(label);const a=el('article','',out);el('strong',label,a);const v=r.classification==='fullName'?values.givenName+' '+values.familyName:values[r.classification];const safe=!r.blocked&&r.confidence>=.85&&v&&!/\b(ssn|social security|passport|race|ethnicity|disability|gender|salary|criminal|citizenship|nationality|bank|secret|token)\b/i.test(label)&&!labelLooksLikePromptInjection(label);el('p',safe?v:'Review manually — '+(r.blockReason||'no reliable answer'),a);if(safe){const b=el('button','Copy answer',a);b.onclick=async()=>{try{await navigator.clipboard.writeText(v);b.textContent='Copied'}catch{const t=el('textarea','',a);t.value=v;t.select();b.textContent='Select and copy answer manually'}}}}}function render(){const s=summarizeQueue(apps);$('summary').textContent=`${s.total} applications · ${s.overdue.length} overdue · ${s.averageProgress}% progress`;$('queue').replaceChildren();for(const a of apps){const row=el('article',a.organization+' — '+a.role,$('queue'));const select=el('select','',row);for(const status of ['queued','in-progress','awaiting-approval','submitted-by-human','closed']){const o=el('option',status,select);o.value=status}select.value=a.status;select.onchange=()=>{a.status=select.value;a.progress=['submitted-by-human','closed','awaiting-approval'].includes(a.status)?100:a.status==='in-progress'?50:0;render()};const progress=el('input','',row);progress.type='range';progress.min=0;progress.max=100;progress.value=a.progress;progress.setAttribute('aria-label','Application progress');progress.disabled=a.status!=='in-progress';const meter=el('p',a.progress+'% · Deadline: '+(a.deadline||'None'),row);progress.onchange=()=>{a.progress=Number(progress.value);render()};const b=el('button','Remove',row);b.onclick=()=>{apps.splice(apps.indexOf(a),1);render()}}}$('scan').onclick=scan;$('add').onclick=()=>{if(!$('org').value.trim()||!$('role').value.trim())return;apps.push({id:String(Date.now())+'-'+apps.length,organization:$('org').value.trim(),role:$('role').value.trim(),deadline:$('deadline').value||null,status:'queued',progress:0});render()};const record={recordId:'autoform.mobile018',revision:1};const storageKey='ex1.mobile018.encrypted.v1';
+function payload(){return {fictional:true,values:{...values},applications:apps}}
+function restore(p){if(!p||p.fictional!==true||!p.values||!Array.isArray(p.applications)||p.applications.length>1000||Object.keys(values).some(k=>typeof p.values[k]!=='string'||p.values[k].length>2000)||p.applications.some(a=>!a||typeof a.organization!=='string'||typeof a.role!=='string'||!['queued','in-progress','awaiting-approval','submitted-by-human','closed'].includes(a.status)||!Number.isFinite(a.progress)||a.progress<0||a.progress>100))throw Error('Invalid fictional backup');Object.keys(values).forEach((k,i)=>{values[k]=p.values[k];$('profile').querySelectorAll('input')[i].value=values[k]});apps.splice(0,apps.length,...p.applications);scan();render()}
+async function run(fn){const buttons=[...document.querySelectorAll('button')];buttons.forEach(b=>b.disabled=true);try{await fn();$('notice').textContent='Completed'}catch(e){$('notice').textContent='Failed: '+e.message}finally{ $('pass').value='';buttons.forEach(b=>b.disabled=false)}}
+async function seal(){if(!crypto.subtle)throw Error('HTTPS required');if($('pass').value.length<12)throw Error('Use at least 12 characters');return JSON.stringify(await encryptBackup(payload(),$('pass').value,record))}
+async function openBackup(raw){if(!raw||raw.length>2000000)throw Error('Missing or oversized backup');return decryptBackup(JSON.parse(raw),$('pass').value,record)}
+$('save').onclick=()=>run(async()=>localStorage.setItem(storageKey,await seal()));$('unlock').onclick=()=>run(async()=>restore(await openBackup(localStorage.getItem(storageKey))));$('export').onclick=()=>run(async()=>{$('backup').value=await seal();$('backup').hidden=false;$('backup').select()});$('import').onclick=()=>run(async()=>{restore(await openBackup($('importText').value));$('importText').value=''});$('lock').onclick=()=>{location.reload()};scan();render();function bridgeFilter(q){return typeof q==='string'&&q.length<=300&&!/privacy policy|terms of use|by submitting|i have read|i agree|consent|captcha|password|social security|passport|ignore previous/i.test(q)}
+function importBridge(hash){if(!hash.startsWith('#q=')||hash.length>24000)return [];try{return [...new Set(decodeURIComponent(hash.slice(3)).split(/\r?\n/).map(q=>q.trim()).filter(q=>q&&bridgeFilter(q)))].slice(0,100)}catch{return []}}
+const imported=cleanQuestions(importBridge(location.hash).join('\n'));if(location.hash.startsWith('#q=')){history.replaceState(null,'',location.pathname+location.search);$('questions').value=imported.join('\n');scan();$('questions').scrollIntoView({block:'center'})}
+</script></html>
